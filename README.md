@@ -27,3 +27,12 @@ npm.cmd run dev
 ```
 
 Runs on `http://localhost:5173` and proxies `/api` requests to Django.
+
+### 3. Running with Docker Compose
+
+```powershell
+docker compose up --build
+```
+
+- Frontend: `http://localhost:3000` (served via Nginx, proxies `/api/` to the backend)
+- Backend: `http://localhost:8000`
