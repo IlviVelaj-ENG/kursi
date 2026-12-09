@@ -1,0 +1,52 @@
+name: Smoke tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Generate temporary TLS certificates
+        run: sh scripts/setup-local-tls.sh
+
+      - name: Build the stack and run smoke tests
+        run: docker compose run --rm --build smoke-test
+
+      - name: Scan the tested image with Trivy
+        run: |
+          docker save -o "$RUNNER_TEMP/kursi-smoke-test.tar" kursi-smoke-test
+          docker run --rm \
+            --mount "type=bind,source=$RUNNER_TEMP/kursi-smoke-test.tar,target=/image.tar,readonly" \
+            aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
+            image --input /image.tar --scanners vuln --format table --exit-code 0
+
+      - name: Publish the tested image to GitHub Container Registry
+        if: github.event_name == 'push' && (github.ref_name == 'codex/kursi-smoke-tests' || github.ref_name == github.event.repository.default_branch)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-smoke-test:${GITHUB_SHA}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag kursi-smoke-test "$image"
+          docker push "$image"
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=100
+
+      - name: Remove the test stack
+        if: always()
+        run: docker compose down --volumes

@@ -1,14 +1,56 @@
 services:
+  db:
+    image: postgres:17
+    environment: &postgres-environment
+      POSTGRES_DB: ${POSTGRES_DB:-kursi}
+      POSTGRES_USER: ${POSTGRES_USER:-kursi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kursi-local-dev}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   backend:
     build: ./backend
     ports:
-      - "8000:8000"
-    environment:
-      - DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend
+      - "127.0.0.1:8000:8000"
+    environment: &django-environment
+      <<: *postgres-environment
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      POSTGRES_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
+      - "127.0.0.1:3443:443"
+    volumes:
+      - ./tls:/etc/nginx/tls:ro
     depends_on:
-      - backend
+      backend:
+        condition: service_started
+        restart: true
+
+  smoke-test:
+    profiles: [test]
+    image: kursi-smoke-test
+    build:
+      context: ./backend
+      target: smoke-test
+    environment: *django-environment
+    depends_on:
+      frontend:
+        condition: service_started
+      db:
+        condition: service_healthy
+    volumes:
+      - ./tls/localhost-ca.crt:/test-ca.crt:ro
+
+volumes:
+  postgres_data:
