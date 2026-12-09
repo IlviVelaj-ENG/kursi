@@ -14,7 +14,7 @@ services:
       retries: 15
 
   backend:
-    build: &backend-build ./backend
+    build: ./backend
     ports:
       - "127.0.0.1:8000:8000"
     environment: &django-environment
@@ -39,7 +39,10 @@ services:
 
   smoke-test:
     profiles: [test]
-    build: *backend-build
+    image: kursi-smoke-test
+    build:
+      context: ./backend
+      target: smoke-test
     environment: *django-environment
     depends_on:
       frontend:
@@ -47,9 +50,7 @@ services:
       db:
         condition: service_healthy
     volumes:
-      - ./tests/smoke.py:/app/smoke.py:ro
       - ./tls/localhost-ca.crt:/test-ca.crt:ro
-    command: ["python", "/app/smoke.py"]
 
 volumes:
   postgres_data:
