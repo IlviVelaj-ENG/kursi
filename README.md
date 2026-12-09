@@ -63,3 +63,10 @@ docker compose run --rm --build smoke-test
 It checks the HTTP redirect, verifies the HTTPS certificate, loads the React
 page, checks both API responses through Nginx, and verifies that Django can
 connect to PostgreSQL and has applied its migrations.
+
+On pull requests, GitHub Actions builds and tests the proposed merge commit.
+After the smoke tests pass, Trivy reports OS and package vulnerabilities in the
+same image. Review the **Scan the tested image with Trivy** step for installed
+and fixed versions when preparing a patch. Findings are reported in the run
+logs. Pushes to the default branch rebuild and rescan the merged code before
+publishing the image.
