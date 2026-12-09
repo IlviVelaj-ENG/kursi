@@ -30,9 +30,36 @@ Runs on `http://localhost:5173` and proxies `/api` requests to Django.
 
 ### 3. Running with Docker Compose
 
-```powershell
+Run the certificate setup once from the repository root. On macOS, approve the
+Keychain prompt to trust the local CA for SSL.
+
+```sh
+sh scripts/setup-local-tls.sh
+security add-trusted-cert -r trustRoot -p ssl tls/localhost-ca.crt
 docker compose up --build
 ```
 
-- Frontend: `http://localhost:3000` (served via Nginx, proxies `/api/` to the backend)
-- Backend: `http://localhost:8000`
+- Frontend: `https://localhost:3443` (Nginx proxies `/api/` to Django)
+- HTTP redirect: `http://localhost:3000`
+- Direct development backend: `http://127.0.0.1:8000`
+
+Docker Compose starts PostgreSQL and runs Django migrations on startup.
+The `postgres_data` volume keeps database data across container restarts and
+rebuilds. PostgreSQL is reachable by Django on the Compose network.
+
+The Compose defaults are for local development. To choose different database
+credentials before first startup, set `POSTGRES_DB`, `POSTGRES_USER`, and
+`POSTGRES_PASSWORD` in a root-level `.env` file. Django uses SQLite when run
+without `POSTGRES_HOST`, as in the standalone setup above.
+
+### Smoke tests
+
+After generating the local TLS certificates, run the one-off test container:
+
+```sh
+docker compose run --rm --build smoke-test
+```
+
+It checks the HTTP redirect, verifies the HTTPS certificate, loads the React
+page, checks both API responses through Nginx, and verifies that Django can
+connect to PostgreSQL and has applied its migrations.
